@@ -133,3 +133,44 @@ test('el bono diario se reclama una sola vez por fecha y vuelve a estar disponib
   assert.equal(profile.chips, 1200);
   assert.equal(profile.transactions.length, 2);
 });
+
+// El bono diario y los retos usan el calendario del CASINO (America/Mexico_City),
+// no UTC. Antes `dayKey` era `toISOString().slice(0, 10)`, así que el «día»
+// cambiaba a las 18:00 locales: se podía cobrar dos veces el mismo día local
+// (una antes y otra después de medianoche UTC) y los retos se reiniciaban a
+// media tarde. Este test fija la regresión con dos instantes del MISMO día local.
+test('el bono diario sigue el calendario del casino, no UTC', () => {
+  const { calendarParts, nextLocalMidnight, CASINO_TIME_ZONE } = require('../lib/profile-store-shared');
+  const keyOf = date => {
+    const { year, month, day } = calendarParts(date, CASINO_TIME_ZONE);
+    return `${year}-${month}-${day}`;
+  };
+
+  // 2026-11-27 20:00Z y 2026-11-28 02:00Z son el mismo día en Ciudad de México.
+  const beforeUtcMidnight = new Date('2026-11-27T20:00:00Z');
+  const afterUtcMidnight = new Date('2026-11-28T02:00:00Z');
+  assert.equal(keyOf(beforeUtcMidnight), keyOf(afterUtcMidnight), 'ambos instantes caen en el mismo día local');
+  assert.notEqual(
+    beforeUtcMidnight.toISOString().slice(0, 10), afterUtcMidnight.toISOString().slice(0, 10),
+    'pero en UTC serían días distintos (el bug original)'
+  );
+
+  const profile = blankProfile(1000);
+  assert.equal(P.claimDailyBonus(profile, keyOf(beforeUtcMidnight)).length, 1);
+  assert.deepEqual(
+    P.claimDailyBonus(profile, keyOf(afterUtcMidnight)), [],
+    'un segundo cobro el mismo día local no paga'
+  );
+  assert.equal(profile.chips, 1100, 'solo se acreditó el bono una vez');
+});
+
+test('el bono se renueva a medianoche local, no a medianoche UTC', () => {
+  const { nextLocalMidnight, CASINO_TIME_ZONE } = require('../lib/profile-store-shared');
+  // 2026-11-27 20:00Z = 14:00 local. La siguiente medianoche local es 06:00Z.
+  const renewal = new Date(nextLocalMidnight(new Date('2026-11-27T20:00:00Z')));
+  assert.equal(renewal.toISOString(), '2026-11-28T06:00:00.000Z');
+  assert.equal(
+    renewal.toLocaleTimeString('es-MX', { timeZone: CASINO_TIME_ZONE, hour12: false, hour: '2-digit', minute: '2-digit' }),
+    '00:00'
+  );
+});

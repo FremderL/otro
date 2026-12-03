@@ -327,10 +327,10 @@ app.use(express.static(path.join(__dirname, 'public'), {
     }
   }
 }));
-app.get('/health', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, rooms: rooms.size, botTasks: botController?.tasks.size || 0 });
-});
+// `/health` se retiró: no lo consumía ningún cliente, test ni sonda de despliegue
+// (solo `/healthz`), y exponía contadores operativos en una ruta pública paralela.
+// `/healthz` sigue siendo la única superficie de salud y la que leen render.yaml,
+// fly.toml y el HEALTHCHECK del Dockerfile.
 // Fase 7: health check para deploys sin caída en Render (configurado como healthCheckPath en render.yaml).
 app.get('/healthz', (_req, res) => {
   // Nunca cachear: el health check decide reinicios y despliegues, y varios
@@ -507,6 +507,17 @@ installFootballAdminRoutes(app, {
   now: () => Date.now()
 });
 
+// Toda ruta /api/* que no haya casado antes es un 404 JSON, nunca la shell del
+// casino. Antes el catch-all de abajo respondía 200 text/html (86 KB de SPA) a
+// cualquier GET /api/inexistente: un cliente que pedía una ruta renombrada o
+// mal escrita «triunfaba», el error real se perdía y los monitores veían 200.
+// `app.all` cubre también POST/PUT/DELETE sin parser de cuerpo de por medio.
+app.all('/api/*', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  // Las rutas de API que además son públicas para el navegador (feature flags)
+  // ya respondieron más arriba; aquí solo quedan las inexistentes.
+  res.status(404).json({ error: 'Ruta de API no encontrada.', code: 'api_not_found' });
+});
 app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 const rooms = new Map();
@@ -4602,3 +4613,43 @@ bootstrap().catch(error => {
   console.error('No se pudo iniciar MonteCristo:', error);
   process.exit(1);
 });
+
+// Red de seguridad HTTP. Sin este middleware, cualquier handler que llame a
+// next(error) caía en el manejador por defecto de Express: una página HTML
+// «Bad Request»/«Internal Server Error» en vez de JSON, y en desarrollo el
+// stack completo con rutas absolutas del sistema de archivos (se verificó con
+// un JSON malformado: filtraba /home/.../node_modules/body-parser/...). Con
+// esto, /api/* siempre responde JSON, el error queda en el log estructurado y
+// el stack solo se adjunta fuera de producción.
+//
+// Los errores de operación (4xx: cuerpos inválidos, conflictos) no son fallos del
+// proceso: quedan en `logEvent` como un `http_error` más. Los 5xx además salen
+// por console.error para que alerten en el visor de logs del despliegue.
+app.use((error, req, res, _next) => {
+  if (res.headersSent) {
+    // La respuesta ya empezó a salir; solo queda cerrar la conexión.
+    try { req.socket?.destroy(); } catch (_) { /* best-effort */ }
+    return;
+  }
+  const status = Number(error?.status || error?.statusCode) || 500;
+  const isServerError = status >= 500;
+  if (isServerError) console.error('[CRITICO] Error HTTP no controlado:', error);
+  logEvent('http_error', {
+    method: req.method,
+    path: String(req.path || '').slice(0, 200),
+    status,
+    name: String(error?.name || 'Error'),
+    message: String(error?.message || error).slice(0, 300)
+  });
+  // El indicador de «cuerpo JSON ilegible» de body-parser llega como 400.
+  const message = status === 400 && error?.type === 'entity.parse.failed'
+    ? 'El cuerpo de la solicitud no es JSON válido.'
+    : (status < 500 ? String(error?.message || 'Solicitud inválida.').slice(0, 200) : 'Error interno del servidor.');
+  const payload = { error: message, status };
+  if (String(process.env.NODE_ENV || '').toLowerCase() !== 'production' && error?.stack) {
+    payload.stack = String(error.stack).slice(0, 2000);
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(status).json(payload);
+});
+

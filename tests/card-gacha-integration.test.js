@@ -96,7 +96,12 @@ async function bootServer(t, { chips, cardAlbum }) {
   const seeded = seededStore.getOrCreate(token, 'Coleccionista', 'fox');
   seeded.chips = chips;
   seeded.cardAlbum = { counts: { ...(cardAlbum || {}) } };
-  seeded.dailyBonusDate = new Date().toISOString().slice(0, 10);
+  // El bono diario usa el calendario del casino (CASINO_TIME_ZONE), no UTC:
+  // sembrarlo en UTC hacía que, entre las 18:00 y la medianoche local, el
+  // servidor viera el bono como disponible y el escenario cambiara.
+  const { calendarParts, CASINO_TIME_ZONE } = require('../lib/profile-store-shared');
+  const today = calendarParts(new Date(), CASINO_TIME_ZONE);
+  seeded.dailyBonusDate = `${today.year}-${today.month}-${today.day}`;
   seededStore.touch(seeded);
   seededStore.saveNow();
 

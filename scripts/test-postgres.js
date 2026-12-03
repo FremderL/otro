@@ -2,14 +2,19 @@
 
 // Ejecuta las pruebas que necesitan un PostgreSQL REAL.
 //
-// Antes `npm run test:postgres` apuntaba a tests/postgres-real.test.js, un
-// archivo que no existe: el script fallaba siempre y nadie podía verificar el
-// backend de Postgres sin adivinar el comando. Ahora:
-//   DATABASE_URL=postgres://... npm run test:postgres
-// (o FOOTBALL_TEST_DATABASE_URL, que es lo que leen los tests).
+// Uso:  DATABASE_URL=postgres://... npm run test:postgres
 //
 // Los tests crean un esquema temporal y lo borran al terminar, así que la base
 // puede ser la de desarrollo. No lo ejecutes contra producción.
+//
+// Antes este script enumeraba solo 3 archivos, mientras que otras cinco suites
+// (`moderation-pg`, `loteria-pg`, `football-quiniela-pg`, `football-fan-pg`,
+// `football-transfers-pg`) se auto-saltaban con `skip: !URL`. En CI corrían en el
+// job de integración con `DATABASE_URL=''`, así que **nunca** tocaban una base
+// real: las rutas SQL de moderación, lotería, quiniela, afición y traspasos no
+// tenían cobertura. Ahora la lista es única (scripts/run-tests.js → POSTGRES) y
+// se exportan las tres variables que leen los tests, para que ninguna se salte
+// por leer un nombre distinto.
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
@@ -26,14 +31,18 @@ if (!url) {
   process.exit(1);
 }
 
-const tests = [
-  'tests/football-v2-pg-real.test.js',
-  'tests/football-store-pg.test.js',
-  'tests/club-treasury-pg.test.js'
-].map(file => path.join(__dirname, '..', file));
-
-const result = spawnSync(process.execPath, ['--test', ...tests], {
-  stdio: 'inherit',
-  env: { ...process.env, FOOTBALL_TEST_DATABASE_URL: url }
-});
+const result = spawnSync(
+  process.execPath,
+  [path.join(__dirname, 'run-tests.js'), 'pg'],
+  {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      // Cada suite lee un nombre distinto; se define el mismo destino en los tres.
+      FOOTBALL_TEST_DATABASE_URL: url,
+      LOTERIA_TEST_DATABASE_URL: process.env.LOTERIA_TEST_DATABASE_URL || url,
+      FORTUNE_TEST_DATABASE_URL: process.env.FORTUNE_TEST_DATABASE_URL || url
+    }
+  }
+);
 process.exit(Number.isInteger(result.status) ? result.status : 1);
