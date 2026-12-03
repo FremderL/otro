@@ -29,6 +29,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # Solo dependencias de ejecución, y solo falla en «high» o superior: así
+      # una alerta moderada de una herramienta de desarrollo no bloquea el PR,
+      # pero body-parser/undici (que sí van a producción) no vuelven a entrar.
+      - run: npm audit --omit=dev --audit-level=high
 
   unit:
     name: Tests unitarios
@@ -47,6 +51,20 @@ jobs:
         env:
           NODE_ENV: test
           LOG_JSON: 'off'
+      # Línea base de cobertura (docs/revision-seguridad-y-endurecimiento.md §P3:
+      # «no hay medición»). Es informativa, no un umbral: se publica el informe para
+      # poder comparar PRs antes de fijar un objetivo que rompa builds hoy.
+      - name: Cobertura de la suite unitaria
+        run: npx --yes c8 --reporter=text-summary --reporter=lcovonly npm run test:unit
+        env:
+          NODE_ENV: test
+          LOG_JSON: 'off'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura-lcov
+          path: coverage/lcov.info
+          if-no-files-found: ignore
 
   integration:
     name: Tests de integración (sockets y HTTP)
@@ -88,8 +106,29 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:postgres
+      # Todas las suites *-pg* se ejecutan aquí. Si una se salta sola (porque
+      # leyó una variable de entorno distinta o no estaba en la lista) el paso
+      # siguiente lo detecta: antes cinco suites se saltaban siempre y el job
+      # seguía en verde.
+      - run: |
+          set -o pipefail
+          npm run test:postgres 2>&1 | tee postgres-output.txt
         env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/montecristo_test?sslmode=disable
           FOOTBALL_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/montecristo_test?sslmode=disable
+          LOTERIA_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/montecristo_test?sslmode=disable
+          FORTUNE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/montecristo_test?sslmode=disable
           NODE_ENV: test
           LOG_JSON: 'off'
+      - name: Fallar si alguna prueba PostgreSQL se saltó
+        run: |
+          # Un `skip` aquí significa que la prueba no tocó la base: es el hueco
+          # que este job existe para cerrar, no un éxito. El resumen de TAP que
+          # emite `node --test` trae `# skipped N` con el número, así que el
+          # patrón es ese; la primera versión buscaba «skipped [1-9]», que
+          # nunca aparece en la salida y por tanto no detectaba nada.
+          skipped=$(grep -oE "^# skipped [0-9]+" postgres-output.txt | grep -oE "[0-9]+" | tail -1)
+          if [ -n "$skipped" ] && [ "$skipped" -gt 0 ]; then
+            echo "::error::Se saltaron $skipped prueba(s) PostgreSQL; la cobertura SQL no se ejecutó."
+            exit 1
+          fi

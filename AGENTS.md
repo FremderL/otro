@@ -46,3 +46,58 @@ node -e "console.log(JSON.stringify(payload).length)"
 ```
 
 No se acepta «debería ser más rápido»: se mide antes y después, y el número queda en el PR.
+
+---
+
+## Convenciones de pruebas
+
+- **Un archivo nuevo en `tests/*.test.js` corre solo.** `npm run test:unit`
+  incluye todo lo que no esté en la lista de integración de
+  `scripts/run-tests.js`; no hay que apuntarlo en `package.json` (antes sí, y un
+  archivo olvidado no corría nunca en CI). Si tu prueba levanta un servidor HTTP,
+  sockets o un proceso hijo, añádela a `INTEGRATION` en ese archivo; si necesita
+  PostgreSQL real, a `POSTGRES`. El runner falla si una de esas listas nombra un
+  archivo que ya no existe.
+- **No dependas del reloj real para fechas de negocio.** El casino opera en
+  `CASINO_TIME_ZONE` (`America/Mexico_City`): usa `calendarParts`, `monthKey`,
+  `dayKey` o `nextLocalMidnight` de `lib/profile-store-shared.js` en vez de
+  `toISOString().slice(0, 10)`, que es UTC y cambia de día a las 18:00 locales.
+  Peor aún, un test que siembra una fecha en UTC pasa de día y otro falla según
+  la hora a la que corra.
+- **Los tests de rendimiento se corren sin contención.** El runner usa como mucho
+  dos archivos en paralelo porque `tests/football-match-engine.test.js` mide el
+  motor con un presupuesto por partido. Si mides algo, fija el escenario y mide
+  aislado.
+
+## Convenciones de los stores
+
+- Hay dos backends para el mismo estado: archivo JSON y Postgres. La limpieza y
+  normalización viven en `*-shared.js` para que los dos se comporten igual; si
+  cambias un campo del perfil, cámbialo en `cleanProfile` y en el `pg` a la vez.
+- Con `DATABASE_URL`, el esquema de los stores **se crea inline**
+  (`CREATE TABLE IF NOT EXISTS`) al construirse. `migrations/` cubre solo las
+  tablas administrativas y se aplica con `npm run migrate:db`. Es una decisión
+  documentada en `docs/estadio-montecristo.md` (A4/A5): crear inline no altera
+  columnas, así que la primera migración de una tabla existente exige arreglar el
+  runner y añadir `preDeployCommand` al despliegue.
+- Escritura atómica siempre con `atomicWriteFileSync` (`lib/atomic-file.js`):
+  tmp + fsync + rename + fsync del directorio. No uses `fs.writeFileSync` directo
+  para estado que deba sobrevivir a un reinicio.
+
+## Variables de entorno
+
+- **Todas son opcionales**: sin ninguna, el casino arranca con stores de archivo en
+  `./data` y las funciones administrativas apagadas. La lista viva, con notas de
+  cada flag, está en `.env.example`; si añades una, actualízala ahí.
+- Los flags siguen la convención `on`/`true`/`1`/`yes` para activar; cualquier
+  otra cosa apaga. Los que dependen de secretos son *fail-closed*: si falta el
+  secreto, el proceso no arranca (mejor que arrancar sin MFA).
+- Los tests de Postgres leen `FOOTBALL_TEST_DATABASE_URL` (los de lotería y
+  fortuna, `LOTERIA_`/`FORTUNE_TEST_DATABASE_URL`); `npm run test:postgres` las
+  rellena las tres con `DATABASE_URL`.
+
+## Documentación
+
+- `docs/README.md` es el índice: úsalo para saber qué leer y dónde va un
+  documento nuevo. Un documento describe el estado y el *por qué* de una decisión,
+  no el código línea a línea.

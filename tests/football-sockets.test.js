@@ -18,6 +18,7 @@ const { BallonDorMarketService } = require('../lib/football/ballon-dor-market');
 const { QuinielaService } = require('../lib/football/quiniela-service');
 const { registerFootballSockets, publicBet, matchRoom, LOBBY_ROOM, profileRoom } = require('../lib/football/sockets');
 const { monthKey } = require('../lib/football-store-shared');
+const { resolveClubTactics } = require('../lib/football/managers');
 const { CLUB_BY_ID } = require('../lib/football/teams');
 
 const TOS = 'v1';
@@ -1282,14 +1283,26 @@ test('al cambiar del invitado a una cuenta, el socket abandona la sala privada a
 });
 
 test('la ficha de club usa la liga actual y permite consultar sin elegir afición', t => {
+  // La ficha resuelve la pizarra con `resolveClubTactics`, que puede cambiarla
+  // respecto a `tactics.formation` por dos motivos legítimos: los últimos tres
+  // resultados o —sin resultados aún— que el plantel rinda claramente mejor con
+  // otra formación. Comparar contra `tactics.formation` a secas hacía que el
+  // test dependiera del club que saliera primero en el sorteo del calendario:
+  // aquí se fija el once del club a la formación que el propio motor resuelve,
+  // para que la ficha quede determinista y siga comprobando lo que importa
+  // (que consulta la liga ACTUAL y que no hace falta elegir afición).
   const ctx = setup(); t.after(ctx.cleanup);
   const s = ctx.io.connect(), id = ctx.scheduled.homeId;
+  const league = ctx.store.getLeague(ctx.month);
+  const club = league.config.find(c => c.id === id);
+  const expected = resolveClubTactics(club, league, ctx.scheduled.scheduledKickoffAt);
+  club.tactics.formation = expected.formation;
   assert.equal(s._fire('football:club_profile_get', { clubId: id }).code, 'no_identity');
   subscribe(ctx, s, { name: 'Curiosa' });
   const result = s._fire('football:club_profile_get', { clubId: id });
   assert.equal(result.club.clubId, id);
   assert.equal(result.club.roster.players.length, 18);
-  assert.equal(result.club.manager.formation, ctx.store.getLeague(ctx.month).config.find(c => c.id === id).tactics.formation);
+  assert.equal(result.club.manager.formation, club.tactics.formation);
   assert.equal(s._fire('football:club_profile_get', { clubId: 'club_inventado' }).ok, false);
 });
 

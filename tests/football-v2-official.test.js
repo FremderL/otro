@@ -25,7 +25,10 @@ function setup() {
   const at = Date.UTC(2026, 9, 31, 20);
   assert.ok(store.settleMatch(earlier.id, { home: 3, away: 1 }, { seasonMonth: '2026-10', now: at - 1000 }).ok);
   store.closeSeason('2026-10');
-  const league = store.generateSeason('2026-11');
+  // El evento del Balón de Oro se sella con `Date.now()` salvo que se pida otra
+  // fecha, y la prueba fija su reloj en el calendario sembrado. Sin esto el
+  // evento nacía con fecha real y el escenario mezclaba dos meses.
+  const league = store.generateSeason('2026-11', { createdAt: Date.UTC(2026, 10, 1) });
   let now = Math.min(...league.calendar.matches.map(match => match.scheduledKickoffAt)) - 60000;
   const profileFile = path.join(dir, 'profiles.json'), profiles = new ProfileStore(profileFile);
   const profile = profiles.getOrCreate('u', 'U'); profile.chips = 1000;
@@ -39,6 +42,15 @@ function setup() {
   const engine = new FootballEngine(store, { officialV2, settleBets: (match, score) => betting.settleMatchBets(match, score) });
   return { dir, file, store, previous, league, profile, profiles, officialV2, betting, engine,
     now: () => now, setNow: value => { now = value; },
+    // El casino y la liga sembrada tienen que ir en la misma temporada. El
+    // `ProfileStore` arranca en el mes real (`monthKey()`) y `getOrCreate`
+    // vuelve a llamar a `ensureSeason()` en cada alta, así que alinear hay que
+    // hacerlo al final y con las dos marcas: la de la temporada y la del
+    // Pasaporte, que también se sincroniza contra el reloj real.
+    alignCasinoSeason() {
+      profiles.seasons.current = league.seasonMonth;
+      profiles._passportSeasonMonth = league.seasonMonth;
+    },
     close() { store.close(); profiles.saveNow(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -461,7 +473,11 @@ test('reprogramación conserva V2 y boletos anteriores y permite nuevas apuestas
     assert.ok(newBet.ok, newBet.code);
     let event = h.store.getBallonDor('2026-11');
     assert.ok(event?.candidates?.length, 'el ciclo del Balón de Oro existe');
-    const openAt = Math.max(Date.now(), h.now(), event.updatedAt + 1);
+    // Sin `Date.now()`: la temporada sembrada es 2026-11 y el reloj real ya va
+    // por 2026-12, así que un instante real sacaba la apuesta de la liga y
+    // `getLeague(monthKey(at))` devolvía null (sin_temporada). El escenario se
+    // define solo con el reloj del arnés.
+    const openAt = Math.max(h.now(), event.updatedAt + 1);
     h.setNow(openAt);
     assert.equal((await h.store.transitionBallonDor('2026-11', 'active', { at: openAt })).ok, true);
     event = h.store.getBallonDor('2026-11');
@@ -473,6 +489,10 @@ test('reprogramación conserva V2 y boletos anteriores y permite nuevas apuestas
       }))
     }, oddsUpdatedAt)).ok, true);
     const candidate = event.candidates[0].id;
+    // Sin esto la prueba solo pasaba corriendo en noviembre: la temporada del
+    // casino seguía en el mes real y `placeBallonDorBet` devolvía
+    // `temporada_no_actual` (el escenario es de 2026-11).
+    h.alignCasinoSeason();
     const ballon = await h.betting.placeBallonDorBet({ profile: newProfile, selection: candidate, stake: 100,
       idempotencyKey: 'reschedule-ballon', placedAt: openAt });
     assert.ok(ballon.ok, ballon.code);
