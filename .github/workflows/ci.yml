@@ -123,8 +123,12 @@ jobs:
       - name: Fallar si alguna prueba PostgreSQL se saltó
         run: |
           # Un `skip` aquí significa que la prueba no tocó la base: es el hueco
-          # que este job existe para cerrar, no un éxito.
-          if grep -q "skipped [1-9]" postgres-output.txt 2>/dev/null; then
-            echo "::error::Alguna prueba PostgreSQL se saltó; la cobertura SQL no se ejecutó."
+          # que este job existe para cerrar, no un éxito. El resumen de TAP que
+          # emite `node --test` trae `# skipped N` con el número, así que el
+          # patrón es ese; la primera versión buscaba «skipped [1-9]», que
+          # nunca aparece en la salida y por tanto no detectaba nada.
+          skipped=$(grep -oE "^# skipped [0-9]+" postgres-output.txt | grep -oE "[0-9]+" | tail -1)
+          if [ -n "$skipped" ] && [ "$skipped" -gt 0 ]; then
+            echo "::error::Se saltaron $skipped prueba(s) PostgreSQL; la cobertura SQL no se ejecutó."
             exit 1
           fi

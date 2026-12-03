@@ -140,7 +140,7 @@ test('el bono diario se reclama una sola vez por fecha y vuelve a estar disponib
 // (una antes y otra después de medianoche UTC) y los retos se reiniciaban a
 // media tarde. Este test fija la regresión con dos instantes del MISMO día local.
 test('el bono diario sigue el calendario del casino, no UTC', () => {
-  const { calendarParts, nextLocalMidnight, CASINO_TIME_ZONE } = require('../lib/profile-store-shared');
+  const { calendarParts, CASINO_TIME_ZONE } = require('../lib/profile-store-shared');
   const keyOf = date => {
     const { year, month, day } = calendarParts(date, CASINO_TIME_ZONE);
     return `${year}-${month}-${day}`;
