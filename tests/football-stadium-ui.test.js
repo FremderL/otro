@@ -154,6 +154,9 @@ function createHarness(options = {}) {
       if (event === 'football:quiniela_enter' && options.onQuinielaEnter) { ack(options.onQuinielaEnter(payload)); return; }
       if (event === 'football:club_profile_get' && options.onClubProfileGet) { options.onClubProfileGet(payload, ack); return; }
       if (event === 'football:roster_get' && options.onRosterGet) { options.onRosterGet(payload, ack); return; }
+      if (event === 'football:club_shares_get' && options.onClubShares) { ack(options.onClubShares(payload)); return; }
+      if (event === 'football:free_agents_get') { ack({ ok: true, freeAgents: { players: [], coaches: [] } }); return; }
+      if (event === 'football:careers_get') { ack({ ok: true, seasonMonth: '2026-11', retirements: [], debuts: [], wonderkid: null }); return; }
       if (event === 'football:lineups_get' && options.onLineupsGet) { options.onLineupsGet(payload, ack); return; }
       if (event === 'football:lineups_get') { ack({ ok: false, code: 'unavailable' }); return; }
       if (event === 'football:daily_news_get' && options.onDailyNewsGet) { ack(options.onDailyNewsGet(payload)); return; }
@@ -3788,6 +3791,74 @@ test('la cabina se recupera si el sintetizador nunca termina una locución', asy
   assert.equal(speech.utterances.length, 2);
 });
 
+
+test('la Casa Montecristo resume la cartera en cifras y la plantilla se lee por bloques', async t => {
+  const portfolio = {
+    rows: [{ clubId: 'home', clubName: 'Home FC', shares: 3, averageCost: 100, value: 420, profit: 120 }],
+    invested: 300, value: 420, profit: 120, totalShares: 3
+  };
+  const market = { seasonMonth: '2026-11', clubs: [
+    { clubId: 'home', clubName: 'Home FC', price: 140, change: 0.05, direction: 'up', budget: 47 },
+    { clubId: 'away', clubName: 'Away FC', price: 90, change: null, direction: 'flat', budget: 31 }
+  ] };
+  const h = createHarness({
+    extraTeams: {},
+    onClubShares: () => ({ ok: true, market, portfolio, chips: 1250 }),
+    onRosterGet: (payload, ack) => ack({ ok: true, roster: { clubId: payload.clubId, clubName: 'Home FC', seasonMonth: '2026-11', missingMatches: 0, incompleteDetails: false,
+      players: [{ id: 'h1', name: 'Arquero Uno', number: 1, position: 'GK',
+        attributes: { pac: 49, sho: 24, pas: 58, def: 65, gk: 87, agr: 50 },
+        stats: { appearances: 2, goals: 0, assists: 0, minutes: 180, yellowCards: 0, redCards: 0 }, value: 10 }] } })
+  });
+  t.after(h.close);
+  await h.connectToMatch();
+  const doc = h.window.document, hub = doc.getElementById('est-hub');
+  doc.getElementById('est-hub-open').click();
+  hub.querySelector('[data-hub-view="casa"]').click();
+  await h.flush();
+
+  // Resumen: cinco cifras rotuladas en lugar de una frase corrida, con el
+  // resultado marcado por signo y color (no solo por color).
+  const kpis = doc.getElementById('est-casa-kpis');
+  assert.equal(kpis.hidden, false);
+  const cells = [...kpis.querySelectorAll('.est-casa-kpi')];
+  assert.deepEqual(cells.map(cell => cell.querySelector('span').textContent),
+    ['En cartera', 'Invertido', 'Valor actual', 'Resultado', 'Saldo']);
+  assert.equal(cells[0].querySelector('b').textContent, '3');
+  assert.equal(cells[1].querySelector('b').textContent, '300');
+  assert.equal(cells[3].querySelector('b').textContent, '+120 fichas');
+  assert.ok(cells[3].classList.contains('is-up'));
+  assert.equal(cells[4].querySelector('b').textContent, '1,250');
+
+  // Cartera: una tarjeta por posición con las tres cifras etiquetadas.
+  const holding = doc.querySelector('#est-casa-portfolio .est-casa-holding');
+  assert.match(holding.querySelector('header').textContent, /Home FC/);
+  assert.match(holding.querySelector('header').textContent, /3 acciones/);
+  assert.deepEqual([...holding.querySelectorAll('.est-casa-holding-nums span')].map(n => n.textContent),
+    ['Precio medio', 'Valor', 'Resultado']);
+  assert.equal(holding.querySelector('.est-casa-pill').textContent.trim(), '▲ En positivo');
+
+  // Mercado: cada club lleva sus datos en celdas con rótulo, no en una línea con puntos.
+  const facts = doc.querySelector('#est-casa-market .est-casa-facts');
+  assert.deepEqual([...facts.querySelectorAll('dt')].map(n => n.textContent),
+    ['Variación', 'Presupuesto', 'Tu posición']);
+  assert.match(facts.textContent, /47 M/);
+  assert.match(facts.textContent, /3 acciones/);
+  assert.match(facts.textContent, /▲ \+5 %/);
+
+  // Plantilla: cabecera con dorsal y nombre, habilidades en rejilla y seis
+  // estadísticas; el texto se sigue leyendo «Ritmo 49» y «PJ 2».
+  const panel = doc.getElementById('est-roster-panel');
+  panel.open = true;
+  panel.dispatchEvent(new h.window.Event('toggle'));
+  await h.flush();
+  const card = doc.querySelector('#est-roster-list .est-roster-card');
+  assert.match(card.querySelector('.est-roster-card-head').textContent, /Arquero Uno/);
+  assert.equal(card.querySelectorAll('.est-roster-skills li').length, 6);
+  assert.match(card.querySelector('.est-roster-skills').textContent, /Ritmo 49/);
+  assert.equal(card.querySelectorAll('.est-roster-stats div').length, 6);
+  assert.match(card.querySelector('.est-roster-stats').textContent, /PJ 2/);
+  assert.equal(doc.getElementById('est-roster-list').dataset.state, 'ready');
+});
 
 test('las plantillas muestran el club actual, habilidades y estadísticas verificadas sin mezclar respuestas tardías', async t => {
   const pending = [];

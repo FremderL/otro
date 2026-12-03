@@ -2671,14 +2671,57 @@ body.est-hub-open { overflow:hidden; }
   .est-commentary-voice-picker select { max-width: none; flex: 1; }
 }
 
-/* Plantilla oficial: compacta en escritorio y legible en la columna móvil. */
+/* Plantilla oficial: compacta en escritorio y legible en la columna móvil.
+   El panel vive en una columna de 270-320 px, así que 18 fichas apiladas
+   empujaban el resto del estadio hacia abajo. La lista se queda con scroll
+   propio a partir de escritorio (con la fila completa a la vista) y se abre
+   entera en móvil, donde no hay problema de columna estrecha. */
 .est-roster-panel summary { cursor: pointer; }
-.est-roster-panel p, .est-roster-panel label { font-size: .78rem; color: var(--muted, #b4c5c2); }
-.est-roster-panel select { max-width: 100%; margin: 6px 0; }
-.est-roster-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.est-roster-list li { padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: .78rem; }
-.est-roster-list strong, .est-roster-list small { display: block; }
-.est-roster-list small { margin-top: 4px; line-height: 1.45; overflow-wrap: anywhere; }
+/* La cabecera es flex (como el resto de títulos de panel), así que el triángulo
+   nativo desaparece: se dibuja uno propio que gira al abrir. */
+.est-roster-panel summary { list-style: none; }
+.est-roster-panel summary::-webkit-details-marker { display: none; }
+.est-roster-panel summary::after { content: '▾'; flex: none; color: #8de2bf; font-size: 11px; transition: transform .15s; }
+.est-roster-panel[open] summary::after { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .est-roster-panel summary::after { transition: none; } }
+.est-roster-hint { margin-left: auto; color: #8fa79b; font-family: var(--sans); font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: none; }
+.est-roster-panel[open] .est-roster-hint { display: none; }
+.est-roster-body { display: flex; flex-direction: column; gap: 8px; }
+.est-roster-lead { margin: 0; font-size: .74rem; line-height: 1.5; }
+.est-roster-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.est-roster-toolbar label { flex: none; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.est-roster-toolbar select { flex: 1 1 120px; min-width: 0; margin: 0; }
+.est-roster-toolbar button { flex: none; }
+.est-roster-status { margin: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(131,198,163,.16); background: rgba(18,35,28,.6); font-size: .7rem; line-height: 1.45; }
+.est-roster-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+.est-roster-list:empty { display: none; }
+.est-roster-card { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.02); }
+.est-roster-card-head { display: flex; align-items: center; gap: 8px; }
+.est-roster-shirt { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 7px; background: rgba(141,226,191,.12); color: #8de2bf; font: 800 12px/1 var(--display); font-variant-numeric: tabular-nums; }
+.est-roster-card-head div { min-width: 0; }
+.est-roster-card-head b { display: block; color: #eef4e6; font-size: .76rem; line-height: 1.25; overflow-wrap: anywhere; }
+.est-roster-card-head small { display: block; margin-top: 2px; color: #8fa79b; font-size: .63rem; }
+/* Habilidades: rejilla de tres líneas con barra. La barra es decorativa y el
+   número va siempre al lado, así que el dato no depende del color ni del ancho. */
+.est-roster-skills { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 12px; }
+.est-roster-skills li { position: relative; display: flex; align-items: baseline; gap: 4px; padding: 0 0 6px; font-size: .63rem; color: #a9beb2; }
+.est-roster-skill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.est-roster-skills b { margin-left: auto; color: #e8efdf; font-size: .63rem; font-variant-numeric: tabular-nums; }
+/* Barra bajo cada habilidad: --v (0-100) fija el relleno. */
+.est-roster-skills li::before, .est-roster-skills li::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 99px; }
+.est-roster-skills li::before { right: 0; background: rgba(255,255,255,.08); }
+.est-roster-skills li::after { width: calc(var(--v, 0) * 1%); background: linear-gradient(90deg,#3f8f70,#8de2bf); }
+.est-roster-stats { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.06); }
+.est-roster-stats div { flex: 1 1 auto; text-align: center; }
+.est-roster-stats span { display: block; color: #8fa79b; font-size: .55rem; letter-spacing: .04em; }
+.est-roster-stats b { display: block; color: #e8efdf; font-size: .7rem; font-variant-numeric: tabular-nums; }
+.est-roster-id { display: block; margin-top: 6px; color: #6f8579; font-size: .55rem; letter-spacing: .04em; overflow-wrap: anywhere; }
+/* Escritorio: la lista scrollea dentro del panel en vez de estirar la columna. */
+@media (min-width: 961px) {
+  .est-roster-list { max-height: min(62vh, 520px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 2px; }
+  .est-roster-list:focus-visible { outline: 2px solid var(--mint, #8de2bf); outline-offset: 2px; }
+}
+@media (max-width: 360px) { .est-roster-skills { grid-template-columns: minmax(0,1fr); } }
 
 /* Dossier editorial de afición: identidad del club + datos del campeonato. */
 .est-club-dossier { margin-top:26px; padding:20px; border:1px solid rgba(206,190,137,.25); border-radius:16px; background:#0c1e18; }
@@ -2803,23 +2846,58 @@ body.est-daily-news-open { overflow:hidden; }
   }
 }
 /* Casa Montecristo: bolsa de clubes. Filas compactas y legibles en móvil. */
-.est-casa-market,.est-casa-portfolio,#est-casa-portfolio,#est-casa-free-agents,#est-casa-careers{margin-top:12px}
+.est-casa-market,.est-casa-portfolio,.est-casa-free-agents,.est-casa-careers{margin-top:12px}
+.est-casa-empty{margin:0;padding:14px 16px;border:1px dashed rgba(216,221,199,.16);border-radius:12px;color:#9fb3a4;font-size:12px;line-height:1.55}
+/* Resumen de cartera: celdas con cifra grande (auto-fit: 4 o 2 por fila). */
+.est-casa-kpis{list-style:none;margin:0 0 4px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.est-casa-kpi{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid rgba(216,221,199,.14);border-radius:12px;background:linear-gradient(160deg,rgba(30,52,44,.55),rgba(12,24,21,.55))}
+.est-casa-kpi>span{color:#9fb3a4;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.est-casa-kpi>b{color:#f0f4ea;font:800 20px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.est-casa-kpi>small{color:#8fa79b;font-size:10px}
+.est-casa-kpi.is-up>b{color:#57d9a3}
+.est-casa-kpi.is-down>b{color:#ff8a80}
+.est-casa-kpi-saldo{border-color:rgba(229,201,132,.28);background:linear-gradient(160deg,rgba(58,48,24,.5),rgba(20,18,10,.55))}
+.est-casa-kpi-saldo>b{color:#e5c984}
 .est-casa-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+/* Dos columnas en escritorio: 16 clubes en una sola alargaban media página. */
+@media (min-width:900px){.est-casa-free-agents .est-casa-list,#est-casa-market .est-casa-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .est-casa-row{padding:12px 14px;border:1px solid rgba(216,221,199,.12);border-radius:12px;background:rgba(255,255,255,.02)}
 .est-casa-row-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .est-casa-row-head b{font-size:13px;color:#e8ecdf}
 .est-casa-row-head span{color:#9fb3a4;font-size:11px}
-.est-casa-price{color:#e5c984;font-size:13px;font-weight:800}
+.est-casa-price{color:#e5c984;font-size:13px;font-weight:800;white-space:nowrap}
 .est-casa-price small{font-size:9px;font-weight:600;letter-spacing:.06em;color:#92a99a}
+/* Datos del club en tres columnas etiquetadas en lugar de una frase con puntos
+   medios: cada cifra tiene su rótulo encima y se puede leer en diagonal. */
+.est-casa-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 0}
+.est-casa-facts>div{min-width:0;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.22)}
+.est-casa-facts dt{color:#8fa79b;font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.est-casa-facts dd{margin:2px 0 0;color:#dbe4d4;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
 .est-casa-meta{margin:6px 0 0;color:#92a99a;font-size:11px;line-height:1.5}
-.est-casa-trend{font-weight:700}
+.est-casa-trend{font-weight:700;white-space:nowrap}
 .est-casa-trend.up{color:#57d9a3}
 .est-casa-trend.down{color:#ff8a80}
 .est-casa-actions{display:flex;gap:8px;margin-top:10px}
 .est-casa-actions button{flex:1;padding:8px 10px;border-radius:9px;border:1px solid rgba(229,201,132,.35);background:transparent;color:#e5c984;font-size:11px;font-weight:700;letter-spacing:.05em;cursor:pointer}
 .est-casa-actions button:hover{background:rgba(229,201,132,.12)}
+.est-casa-actions button:focus-visible{outline:2px solid #e5c984;outline-offset:2px}
+/* Cartera: tarjeta por posición con tres cifras y el resultado como pastilla. */
+.est-casa-portfolio{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.est-casa-holding{position:relative;display:flex;flex-direction:column;gap:10px;padding:13px 14px;border:1px solid rgba(229,201,132,.2);border-radius:12px;background:linear-gradient(165deg,rgba(37,52,44,.6),rgba(11,21,18,.7))}
+.est-casa-holding header{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.est-casa-holding header b{color:#eef4e6;font-size:13px;line-height:1.25}
+.est-casa-holding-shares{flex:none;color:#e5c984;font-size:11px;font-weight:800;white-space:nowrap}
+.est-casa-holding-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.est-casa-holding-nums>div{min-width:0}
+.est-casa-holding-nums span{display:block;color:#8fa79b;font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.est-casa-holding-nums b{display:block;margin-top:2px;color:#e8efdf;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.est-casa-holding-nums small{color:#8fa79b;font-size:9px}
+.est-casa-pill{align-self:flex-start;margin-top:auto;padding:3px 9px;border-radius:99px;font-size:10px;font-weight:800}
+.est-casa-pill.is-up{color:#0c231a;background:#57d9a3}
+.est-casa-pill.is-down{color:#2a0f0d;background:#ff8a80}
 .est-casa-sub{margin:16px 0 8px;font-size:11px;letter-spacing:.1em;color:#92a99a;text-transform:uppercase}
 .est-casa-sub span{color:#e5c984}
 .est-casa-highlight{display:flex;gap:12px;padding:14px;border-radius:12px;border:1px solid rgba(229,201,132,.3);background:rgba(229,201,132,.06)}
 .est-casa-highlight span{font-size:20px}
 .est-casa-highlight p{margin:4px 0 0;color:#b9c9ba;font-size:11px;line-height:1.5}
+@media (max-width:520px){.est-casa-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.est-casa-facts>div:first-child{grid-column:1/-1}}

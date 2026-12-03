@@ -3539,24 +3539,51 @@
   function refreshRoster() {
     var select = el['est-roster-club'], id = select.value;
     var request = ++rosterRequest;
-    el['est-roster-list'].innerHTML = '';
-    if (!id || !S.socket || !S.socket.connected) { el['est-roster-status'].textContent = 'Conéctate al Estadio para consultar las plantillas.'; return; }
+    var list = el['est-roster-list'];
+    list.innerHTML = '';
+    // El aspa de carga se pinta desde el propio panel: sin esto el hueco vacío
+    // se veía como un salto de maquetación mientras llegaba la plantilla.
+    delete list.dataset.state;
+    if (!id || !S.socket || !S.socket.connected) {
+      list.dataset.state = 'empty';
+      el['est-roster-status'].textContent = 'Conéctate al Estadio para consultar las plantillas.';
+      return;
+    }
+    list.dataset.state = 'loading';
     el['est-roster-status'].textContent = 'Cargando plantilla…';
     S.socket.emit('football:roster_get', { clubId: id }, function (res) {
       if (request !== rosterRequest || select.value !== id) return;
-      if (!res || !res.ok || !res.roster || res.roster.clubId !== id) { el['est-roster-status'].textContent = 'No se pudo cargar la plantilla. Intenta actualizar.'; return; }
+      if (!res || !res.ok || !res.roster || res.roster.clubId !== id) {
+        list.dataset.state = 'empty';
+        el['est-roster-status'].textContent = 'No se pudo cargar la plantilla. Intenta actualizar.';
+        return;
+      }
       var roster = res.roster;
       el['est-roster-status'].textContent = roster.clubName + ' · temporada ' + roster.seasonMonth
         + (roster.missingMatches ? ' · Datos parciales: faltan ' + roster.missingMatches + ' partidos asentados.' : '')
         + (roster.incompleteDetails ? ' · Minutos y amarillas incompletos en partidos anteriores.' : '');
       el['est-roster-list'].innerHTML = roster.players.map(function (player) {
         var a = player.attributes || {}, st = player.stats || {};
-        return '<li><strong>#' + esc(player.number) + ' · ' + esc(player.name) + ' · ' + esc(player.position) + '</strong>'
-          + '<small>ID: ' + esc(player.id) + '</small>'
-          + '<small>Ritmo ' + esc(a.pac) + ' · Tiro ' + esc(a.sho) + ' · Pase ' + esc(a.pas) + ' · Defensa ' + esc(a.def) + ' · Portería ' + esc(a.gk) + ' · Agresividad ' + esc(a.agr) + '</small>'
-          + '<small>Partidos ' + esc(st.appearances) + ' · Goles ' + esc(st.goals) + ' · Asistencias ' + esc(st.assists) + ' · Minutos ' + esc(st.minutes) + ' · Amarillas ' + esc(st.yellowCards) + ' · Rojas ' + esc(st.redCards) + '</small>'
-          + '<small>Valor orientativo: ' + esc(player.value) + ' M fichas</small></li>';
+        // Seis habilidades en dos columnas. La barra va en pseudo-elementos
+        // (--v), así el texto leído es «Ritmo 80» y no una ristra de etiquetas
+        // pegadas: el dato nunca depende del ancho de la barra.
+        var skills = [['Ritmo', a.pac], ['Tiro', a.sho], ['Pase', a.pas], ['Defensa', a.def], ['Portería', a.gk], ['Agresividad', a.agr]]
+          .map(function (pair) {
+            var v = Math.max(0, Math.min(100, Number(pair[1]) || 0));
+            return '<li style="--v:' + v + '"><span class="est-roster-skill-label">' + esc(pair[0]) + '</span> <b>' + esc(pair[1]) + '</b></li> ';
+          }).join('');
+        var stats = [['PJ', st.appearances], ['Goles', st.goals], ['Asist.', st.assists], ['Min.', st.minutes], ['Amar.', st.yellowCards], ['Rojas', st.redCards]]
+          .map(function (pair) {
+            return '<div><span>' + esc(pair[0]) + '</span> <b>' + esc(pair[1]) + '</b></div> ';
+          }).join('');
+        return '<li class="est-roster-card"><header class="est-roster-card-head">' +
+          '<span class="est-roster-shirt" aria-hidden="true">' + esc(player.number) + '</span>' +
+          '<div><b>' + esc(player.name) + '</b><small>#' + esc(player.number) + ' · ' + esc(player.position) + ' · valor ' + esc(player.value) + ' M</small></div></header>' +
+          '<ul class="est-roster-skills" aria-label="Habilidades">' + skills + '</ul>' +
+          '<div class="est-roster-stats" aria-label="Estadísticas de temporada">' + stats + '</div>' +
+          '<small class="est-roster-id">ID ' + esc(player.id) + '</small></li>';
       }).join('');
+      list.dataset.state = 'ready';
     });
   }
   // La zona conserva el formulario montado: cambiar de vista o cerrar no borra el borrador.
@@ -3678,24 +3705,64 @@
     if (n == null || !isFinite(n)) return '—';
     return Math.round(Number(n)).toLocaleString('es-MX') + ' fichas';
   }
+  // Sin la palabra «fichas»: la usan las celdas grandes del resumen, donde la
+  // unidad ya está en la etiqueta y repetirla duplica el ancho de la cifra.
+  function casaNum(n) {
+    if (n == null || !isFinite(n)) return '—';
+    return Math.round(Number(n)).toLocaleString('es-MX');
+  }
   function casaSharesText(n) {
     n = Number(n) || 0;
     return n + (n === 1 ? ' acción' : ' acciones');
   }
+  function casaSignedMoney(n) {
+    n = Math.round(Number(n) || 0);
+    return (n >= 0 ? '+' : '−') + casaMoney(Math.abs(n));
+  }
+  // Resumen de cartera: cuatro cifras en lugar de una frase corrida. El signo y
+  // el color de la última dependen del resultado, así que se marca con
+  // `is-up`/`is-down` en vez de escribir «positivo»/«negativo» en el texto.
+  function renderCasaKpis(portfolio, chips) {
+    var box = $('est-casa-kpis');
+    if (!box) return;
+    var p = portfolio || {};
+    var shares = Number(p.totalShares) || 0;
+    var invested = Number(p.invested) || 0;
+    var value = Number(p.value) || 0;
+    // Sin acciones no hay resultado que mostrar: la resta daría 0 y parecería
+    // una ganancia nula, cuando lo que pasa es que aún no hay posición.
+    var profit = shares ? value - invested : 0;
+    var sign = !shares || profit === 0 ? 'is-flat' : profit > 0 ? 'is-up' : 'is-down';
+    var cells = [
+      { label: 'En cartera', value: String(shares), unit: shares === 1 ? 'acción' : 'acciones', flat: true },
+      { label: 'Invertido', value: casaNum(invested), unit: 'fichas', flat: true },
+      { label: 'Valor actual', value: casaNum(value), unit: 'fichas', flat: true },
+      { label: 'Resultado', value: shares ? casaSignedMoney(profit) : '—', unit: shares ? '' : 'sin posición', flat: false }
+    ];
+    box.innerHTML = cells.map(function (cell) {
+      var tone = cell.flat ? '' : ' ' + sign;
+      return '<li class="est-casa-kpi' + tone + '"><span>' + esc(cell.label) + '</span><b>' + esc(cell.value) + '</b>' +
+        (cell.unit ? '<small>' + esc(cell.unit) + '</small>' : '') + '</li>';
+    }).join('') + '<li class="est-casa-kpi is-flat est-casa-kpi-saldo"><span>Saldo</span><b>' +
+      esc(casaNum(chips)) + '</b><small>fichas</small></li>';
+    box.hidden = false;
+  }
   function renderCasaMarket(rows, portfolio) {
     var box = $('est-casa-market');
     if (!box) return;
-    if (!Array.isArray(rows) || !rows.length) { box.innerHTML = '<p>Sin datos de mercado.</p>'; return; }
+    if (!Array.isArray(rows) || !rows.length) { box.innerHTML = '<p class="est-casa-empty">Sin datos de mercado.</p>'; return; }
     var held = {};
     ((portfolio && portfolio.rows) || []).forEach(function (row) { held[row.clubId] = row.shares; });
     box.innerHTML = '<ul class="est-casa-list">' + rows.map(function (row) {
       var trend = row.direction === 'up' ? '▲' : row.direction === 'down' ? '▼' : '·';
       var trendClass = row.direction === 'up' ? ' up' : row.direction === 'down' ? ' down' : '';
       var change = row.change ? (row.direction === 'up' ? '+' : '−') + Math.round(Math.abs(row.change) * 100) + ' %' : 'sin cambio';
+      var mine = held[row.clubId] || 0;
       return '<li class="est-casa-row"><div class="est-casa-row-head"><b>' + esc(row.clubName) + '</b>' +
         '<span class="est-casa-price">' + esc(row.price) + ' <small>fichas</small></span></div>' +
-        '<p class="est-casa-meta"><span class="est-casa-trend' + trendClass + '">' + trend + ' ' + esc(change) + '</span>' +
-        ' · Presupuesto ' + esc(row.budget) + ' M · Tu posición: ' + esc(casaSharesText(held[row.clubId] || 0)) + '</p>' +
+        '<dl class="est-casa-facts"><div><dt>Variación</dt><dd><span class="est-casa-trend' + trendClass + '">' + trend + ' ' + esc(change) + '</span></dd></div>' +
+        '<div><dt>Presupuesto</dt><dd>' + esc(row.budget) + ' M</dd></div>' +
+        '<div><dt>Tu posición</dt><dd>' + esc(casaSharesText(mine)) + '</dd></div></dl>' +
         '<div class="est-casa-actions"><button type="button" data-casa-buy="' + esc(row.clubId) + '">Comprar</button>' +
         '<button type="button" data-casa-sell="' + esc(row.clubId) + '">Vender</button></div></li>';
     }).join('') + '</ul>';
@@ -3706,27 +3773,36 @@
       button.addEventListener('click', function () { tradeCasa(button.getAttribute('data-casa-sell'), 'sell'); });
     });
   }
+  // Cartera: cada posición es una ficha con cabecera (club + acciones), tres
+  // cifras etiquetadas y el resultado como pastilla verde/roja. Antes todo iba
+  // en una sola línea de texto separada por puntos, que era ilegible en móvil.
   function renderCasaPortfolio(portfolio) {
     var box = $('est-casa-portfolio'), total = $('est-casa-total');
     if (!box) return;
     if (total) total.textContent = casaSharesText(portfolio ? portfolio.totalShares : 0);
     var rows = (portfolio && portfolio.rows) || [];
-    if (!rows.length) { box.innerHTML = '<p>Aún no tienes acciones. Compra una y podrás seguir su precio cada temporada.</p>'; return; }
-    box.innerHTML = '<ul class="est-casa-list">' + rows.map(function (row) {
-      var sign = row.profit >= 0 ? '+' : '−';
-      return '<li class="est-casa-row"><div class="est-casa-row-head"><b>' + esc(row.clubName) + '</b>' +
-        '<span class="est-casa-price">' + esc(casaSharesText(row.shares)) + '</span></div>' +
-        '<p class="est-casa-meta">Precio medio ' + esc(casaMoney(row.averageCost)) + ' · Valor ' + esc(casaMoney(row.value)) +
-        ' · <span class="' + (row.profit >= 0 ? 'est-casa-trend up' : 'est-casa-trend down') + '">' + sign + esc(casaMoney(Math.abs(row.profit))) + '</span></p></li>';
-    }).join('') + '</ul>' +
-      '<p class="est-casa-meta">Invertido ' + esc(casaMoney(portfolio.invested)) + ' · Valor actual ' + esc(casaMoney(portfolio.value)) + '</p>';
+    if (!rows.length) {
+      box.innerHTML = '<p class="est-casa-empty">Aún no tienes acciones. Compra una y podrás seguir su precio cada temporada.</p>';
+      return;
+    }
+    box.innerHTML = rows.map(function (row) {
+      var profit = Math.round(Number(row.profit) || 0);
+      var up = profit >= 0;
+      return '<article class="est-casa-holding"><header><b>' + esc(row.clubName) + '</b>' +
+        '<span class="est-casa-holding-shares">' + esc(casaSharesText(row.shares)) + '</span></header>' +
+        '<div class="est-casa-holding-nums"><div><span>Precio medio</span><b>' + esc(casaNum(row.averageCost)) + '</b><small>fichas</small></div>' +
+        '<div><span>Valor</span><b>' + esc(casaNum(row.value)) + '</b><small>fichas</small></div>' +
+        '<div><span>Resultado</span><b>' + esc(casaSignedMoney(profit)) + '</b></div></div>' +
+        '<span class="est-casa-pill ' + (up ? 'is-up' : 'is-down') + '"><span aria-hidden="true">' + (up ? '▲' : '▼') + '</span> ' +
+        (up ? 'En positivo' : 'En negativo') + '</span></article>';
+    }).join('');
   }
   function renderCasaFreeAgents(freeAgents) {
     var box = $('est-casa-free-agents');
     if (!box) return;
     var players = (freeAgents && freeAgents.players) || [];
     var coaches = (freeAgents && freeAgents.coaches) || [];
-    if (!players.length && !coaches.length) { box.innerHTML = '<p>La lista está vacía: no hay futbolistas ni DT sin club.</p>'; return; }
+    if (!players.length && !coaches.length) { box.innerHTML = '<p class="est-casa-empty">La lista está vacía: no hay futbolistas ni DT sin club.</p>'; return; }
     var html = '';
     if (players.length) {
       html += '<h4 class="est-casa-sub">Futbolistas libres <span>' + players.length + '</span></h4><ul class="est-casa-list">' +
@@ -3752,7 +3828,7 @@
     var box = $('est-casa-careers'), season = $('est-casa-season');
     if (!box) return;
     if (season) season.textContent = data && data.seasonMonth ? data.seasonMonth : 'TEMPORADA';
-    if (!data) { box.innerHTML = '<p>Sin novedades de carrera esta temporada.</p>'; return; }
+    if (!data) { box.innerHTML = '<p class="est-casa-empty">Sin novedades de carrera esta temporada.</p>'; return; }
     var parts = [];
     if (data.wonderkid) {
       parts.push('<div class="est-casa-highlight"><span>⭐</span><div><b>La promesa del año: ' + esc(data.wonderkid.name) + '</b>' +
@@ -3771,7 +3847,7 @@
           '<p class="est-casa-meta">' + esc(item.clubName) + (item.replaces ? ' · plaza de ' + esc(item.replaces) : '') + '</p></li>';
       }).join('') + '</ul>');
     }
-    box.innerHTML = parts.length ? parts.join('') : '<p>Sin novedades de carrera esta temporada.</p>';
+    box.innerHTML = parts.length ? parts.join('') : '<p class="est-casa-empty">Sin novedades de carrera esta temporada.</p>';
   }
   function tradeCasa(clubId, side) {
     var feedback = $('est-casa-feedback');
@@ -3809,10 +3885,13 @@
       }
       var summary = $('est-casa-summary');
       if (summary) {
-        summary.textContent = 'Tienes ' + casaSharesText(res.portfolio ? res.portfolio.totalShares : 0) +
-          ' · Valor ' + casaMoney(res.portfolio ? res.portfolio.value : 0) +
-          ' · Saldo ' + casaMoney(res.chips) + '.';
+        // La frase se queda corta a propósito: las cifras ya están en las celdas
+        // de abajo, así no se leen dos veces los mismos números.
+        summary.textContent = res.portfolio && res.portfolio.totalShares
+          ? 'Tu cartera está al día con el precio de esta temporada.'
+          : 'Opera en el parqué para abrir tu cartera.';
       }
+      renderCasaKpis(res.portfolio, res.chips);
       renderCasaMarket(res.market.clubs, res.portfolio);
       renderCasaPortfolio(res.portfolio);
     });
