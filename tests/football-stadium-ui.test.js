@@ -3845,42 +3845,99 @@ test('la Casa Montecristo resume la cartera en cifras y la plantilla se lee por 
   assert.match(facts.textContent, /3 acciones/);
   assert.match(facts.textContent, /▲ \+5 %/);
 
-  // Plantilla: cabecera con dorsal y nombre, habilidades en rejilla y seis
-  // estadísticas; el texto se sigue leyendo «Ritmo 49» y «PJ 2».
-  const panel = doc.getElementById('est-roster-panel');
-  panel.open = true;
-  panel.dispatchEvent(new h.window.Event('toggle'));
-  await h.flush();
-  const card = doc.querySelector('#est-roster-list .est-roster-card');
-  assert.match(card.querySelector('.est-roster-card-head').textContent, /Arquero Uno/);
-  assert.equal(card.querySelectorAll('.est-roster-skills li').length, 6);
-  assert.match(card.querySelector('.est-roster-skills').textContent, /Ritmo 49/);
-  assert.equal(card.querySelectorAll('.est-roster-stats div').length, 6);
-  assert.match(card.querySelector('.est-roster-stats').textContent, /PJ 2/);
-  assert.equal(doc.getElementById('est-roster-list').dataset.state, 'ready');
 });
 
-test('las plantillas muestran el club actual, habilidades y estadísticas verificadas sin mezclar respuestas tardías', async t => {
+test('la tabla de posiciones abre la ficha del club y ya no pide la plantilla aparte', async t => {
   const pending = [];
-  const h = createHarness({ onRosterGet: (payload, ack) => pending.push({ payload, ack }) });
-  t.after(h.close); await h.connectToMatch();
-  const doc = h.window.document, panel = doc.getElementById('est-roster-panel'), select = doc.getElementById('est-roster-club');
-  panel.open = true;
-  panel.dispatchEvent(new h.window.Event('toggle'));
+  const club = id => ({ clubId: id, clubName: id, city: 'Ciudad', stadium: 'Estadio', capacity: 40000,
+    seasonMonth: '2026-11', story: 'Historia del club.', titles: [],
+    colors: { primary: '#1de9b6' }, manager: { name: 'DT del club', formation: '4-4-2', style: 'balanced' },
+    record: { played: 2, wins: 1, draws: 0, losses: 1, goalsFor: 3, goalsAgainst: 2 },
+    lineup: [], transfers: [],
+    roster: { missingMatches: 1, incompleteDetails: false, players: [
+      { id: 'vtr_09', name: 'Jugador traspasado', number: 9, position: 'ST',
+        attributes: { pac: 80, sho: 90, pas: 70, def: 30, gk: 10, agr: 55 },
+        stats: { appearances: 2, goals: 1, assists: 0, minutes: 150, yellowCards: 1, redCards: 0 }, value: 20 }
+    ] } });
+  const h = createHarness({
+    onClubProfileGet: (payload, ack) => pending.push({ payload, ack }),
+    standings: [
+      { teamId: 'home', played: 2, goalDiff: 1, points: 4 },
+      { teamId: 'away', played: 2, goalDiff: -1, points: 1 }
+    ]
+  });
+  t.after(h.close);
+  await h.connectToMatch();
+  const doc = h.window.document, modal = doc.getElementById('est-club-modal');
+  assert.equal(modal.hidden, true, 'la ficha arranca cerrada');
+
+  // Cada fila es un control accesible; el panel de plantillas ya no existe.
+  const rows = [...doc.querySelectorAll('#est-standings tbody tr')];
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].getAttribute('role'), 'button');
+  assert.equal(rows[0].getAttribute('tabindex'), '0');
+  assert.match(rows[0].getAttribute('aria-label'), /Ver la ficha de/);
+  assert.equal(doc.getElementById('est-roster-panel'), null, 'el panel de plantillas se retiró del Estadio');
+
+  // Pulsar una fila abre la ventana y pide la ficha (una sola petición).
+  rows[0].dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  const request = pending.at(-1);
+  assert.equal(request.payload.clubId, 'home');
+  assert.equal(modal.hidden, false);
+  assert.equal(doc.activeElement.id, 'est-club-modal-close', 'el foco entra en el diálogo');
+  request.ack({ ok: true, club: club('home') });
+  await h.flush();
+
+  // La ficha trae DT, once y plantilla; la plantilla se lee por bloques.
+  const body = doc.getElementById('est-club-modal-body');
+  assert.match(body.textContent, /DT del club/);
+  assert.match(body.textContent, /4-4-2/);
+  const card = body.querySelector('.est-roster-card');
+  assert.match(card.querySelector('.est-roster-card-head').textContent, /Jugador traspasado/);
+  assert.equal(card.querySelectorAll('.est-roster-skills li').length, 6);
+  assert.match(card.querySelector('.est-roster-skills').textContent, /Tiro 90/);
+  assert.equal(card.querySelectorAll('.est-roster-stats div').length, 6);
+  assert.match(card.querySelector('.est-roster-stats').textContent, /Goles 1/);
+  assert.match(doc.getElementById('est-club-modal-status').textContent, /2026-11/);
+
+  // Se cierra con Escape y el foco vuelve a la fila que lo abrió.
+  modal.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(modal.hidden, true);
+  assert.equal(doc.activeElement, rows[0]);
+
+  // El teclado también abre: Enter sobre la fila.
+  rows[1].dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  assert.equal(modal.hidden, false);
+  assert.equal(pending.at(-1).payload.clubId, 'away');
+
+  // La petición redundante desaparece: la ficha ya trae la plantilla.
+  assert.equal(h.socketEmitted.filter(e => e.event === 'football:roster_get').length, 0,
+    'no se pide football:roster_get aparte');
+});
+
+test('una respuesta de ficha que llega tarde no pisa el club abierto después', async t => {
+  const pending = [];
+  const h = createHarness({ onClubProfileGet: (payload, ack) => pending.push({ payload, ack }),
+    standings: [{ teamId: 'home', played: 1, goalDiff: 0, points: 1 }, { teamId: 'away', played: 1, goalDiff: 0, points: 1 }] });
+  t.after(h.close);
+  await h.connectToMatch();
+  const doc = h.window.document, rows = [...doc.querySelectorAll('#est-standings tbody tr')];
+  rows[0].dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
   const first = pending.at(-1);
-  select.value = first.payload.clubId === 'home' ? 'away' : 'home';
-  select.dispatchEvent(new h.window.Event('change'));
+  rows[1].dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
   const last = pending.at(-1);
-  const response = id => ({ ok: true, roster: { clubId: id, clubName: id, seasonMonth: '2026-11', missingMatches: 1, incompleteDetails: false,
-    players: [{ id: 'vtr_09', name: 'Jugador traspasado', number: 9, position: 'ST', attributes: { pac: 80, sho: 90, pas: 70, def: 30, gk: 10, agr: 55 },
-      stats: { appearances: 2, goals: 1, assists: 0, minutes: 150, yellowCards: 1, redCards: 0 }, value: 20 }] } });
-  last.ack(response(last.payload.clubId));
-  first.ack(response(first.payload.clubId));
-  assert.match(doc.getElementById('est-roster-status').textContent, /Datos parciales/);
-  assert.match(doc.getElementById('est-roster-list').textContent, /Jugador traspasado/);
-  assert.match(doc.getElementById('est-roster-list').textContent, /Tiro 90/);
-  assert.match(doc.getElementById('est-roster-list').textContent, /Goles 1/);
-  assert.match(doc.getElementById('est-roster-status').textContent, new RegExp('^' + last.payload.clubId));
+  const club = (id, name) => ({ clubId: id, clubName: name, city: 'C', stadium: 'E', capacity: 1, seasonMonth: '2026-11',
+    story: 'x', titles: [], colors: {}, manager: { name: 'DT ' + name, formation: '4-4-2', style: 'balanced' },
+    record: {}, lineup: [], transfers: [], roster: { players: [] } });
+  // La primera respuesta llega después de la segunda: debe descartarse.
+  last.ack({ ok: true, club: club('away', 'Visitante') });
+  await h.flush();
+  first.ack({ ok: true, club: club('home', 'Local') });
+  await h.flush();
+  // El título sale del nombre del equipo elegido, no de la respuesta.
+  assert.match(doc.getElementById('est-club-modal-title').textContent, /Away FC/);
+  assert.match(doc.getElementById('est-club-modal-body').textContent, /DT Visitante/);
+  assert.doesNotMatch(doc.getElementById('est-club-modal-body').textContent, /DT Local/);
 });
 
 test('un gol adelanta incluso a la narración de un penal recién señalado', async t => {

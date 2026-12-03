@@ -235,7 +235,7 @@
   var el = {};
   function cacheEls() {
     ['est-fantasy-summary', 'est-fantasy-form', 'est-fantasy-players', 'est-fantasy-save', 'est-fantasy-feedback', 'est-fantasy-opt', 'est-fantasy-challenges', 'est-fantasy-ranking',
-      'est-roster-panel', 'est-roster-club', 'est-roster-refresh', 'est-roster-status', 'est-roster-list',
+      'est-club-modal', 'est-club-modal-title', 'est-club-modal-close', 'est-club-modal-status', 'est-club-modal-body',
       'est-connection', 'est-chips', 'est-sound', 'est-music', 'est-ads', 'est-ads-open', 'est-countdown', 'est-match-list', 'est-standings', 'est-standings-note',
       'est-preshow', 'est-preshow-status', 'est-preshow-timer', 'est-showcase', 'est-showcase-track',
       'est-compare-home', 'est-compare-away', 'est-showcase-count', 'est-showcase-prev', 'est-showcase-next', 'est-showcase-dots', 'est-preshow-promo', 'est-promo-image', 'est-promo-label', 'est-promo-text', 'est-promo-link',
@@ -637,7 +637,7 @@
       // Socket.IO abandona las salas al desconectarse; recuperar la sala y la
       // instantánea del partido que el espectador ya había elegido.
       if (S.currentMatchId && !S.requestedMatchId) selectMatch(S.currentMatchId);
-      if (el['est-roster-panel'].open) refreshRoster();
+      if (clubModalOpen()) loadClubModal(clubModalShownId, true);
       // Al entrar (también si el partido ya terminó) se trae el historial y pagos.
       loadBetHistory({ force: true });
       checkDailyNews(true);
@@ -3521,70 +3521,9 @@
       list.appendChild(li);
     });
     renderStandings();
-    updateRosterClubs();
-    if (seasonChanged && el['est-roster-panel'].open) refreshRoster();
+    if (seasonChanged && clubModalOpen()) loadClubModal(clubModalShownId, true);
     if (seasonChanged && $('est-fan-club').value) loadClubProfile($('est-fan-club').value, true);
     renderPreshow(currentServerTime());
-  }
-  var rosterRequest = 0;
-  function updateRosterClubs() {
-    var select = el['est-roster-club'];
-    var ids = Object.keys(S.teams).sort(function (a, b) { return teamFull(a).localeCompare(teamFull(b)); });
-    var selected = select.value;
-    if (ids.join('|') === select.dataset.ids) return;
-    select.dataset.ids = ids.join('|');
-    select.innerHTML = ids.map(function (id) { return '<option value="' + esc(id) + '">' + esc(teamFull(id)) + '</option>'; }).join('');
-    if (ids.indexOf(selected) >= 0) select.value = selected;
-  }
-  function refreshRoster() {
-    var select = el['est-roster-club'], id = select.value;
-    var request = ++rosterRequest;
-    var list = el['est-roster-list'];
-    list.innerHTML = '';
-    // El aspa de carga se pinta desde el propio panel: sin esto el hueco vacío
-    // se veía como un salto de maquetación mientras llegaba la plantilla.
-    delete list.dataset.state;
-    if (!id || !S.socket || !S.socket.connected) {
-      list.dataset.state = 'empty';
-      el['est-roster-status'].textContent = 'Conéctate al Estadio para consultar las plantillas.';
-      return;
-    }
-    list.dataset.state = 'loading';
-    el['est-roster-status'].textContent = 'Cargando plantilla…';
-    S.socket.emit('football:roster_get', { clubId: id }, function (res) {
-      if (request !== rosterRequest || select.value !== id) return;
-      if (!res || !res.ok || !res.roster || res.roster.clubId !== id) {
-        list.dataset.state = 'empty';
-        el['est-roster-status'].textContent = 'No se pudo cargar la plantilla. Intenta actualizar.';
-        return;
-      }
-      var roster = res.roster;
-      el['est-roster-status'].textContent = roster.clubName + ' · temporada ' + roster.seasonMonth
-        + (roster.missingMatches ? ' · Datos parciales: faltan ' + roster.missingMatches + ' partidos asentados.' : '')
-        + (roster.incompleteDetails ? ' · Minutos y amarillas incompletos en partidos anteriores.' : '');
-      el['est-roster-list'].innerHTML = roster.players.map(function (player) {
-        var a = player.attributes || {}, st = player.stats || {};
-        // Seis habilidades en dos columnas. La barra va en pseudo-elementos
-        // (--v), así el texto leído es «Ritmo 80» y no una ristra de etiquetas
-        // pegadas: el dato nunca depende del ancho de la barra.
-        var skills = [['Ritmo', a.pac], ['Tiro', a.sho], ['Pase', a.pas], ['Defensa', a.def], ['Portería', a.gk], ['Agresividad', a.agr]]
-          .map(function (pair) {
-            var v = Math.max(0, Math.min(100, Number(pair[1]) || 0));
-            return '<li style="--v:' + v + '"><span class="est-roster-skill-label">' + esc(pair[0]) + '</span> <b>' + esc(pair[1]) + '</b></li> ';
-          }).join('');
-        var stats = [['PJ', st.appearances], ['Goles', st.goals], ['Asist.', st.assists], ['Min.', st.minutes], ['Amar.', st.yellowCards], ['Rojas', st.redCards]]
-          .map(function (pair) {
-            return '<div><span>' + esc(pair[0]) + '</span> <b>' + esc(pair[1]) + '</b></div> ';
-          }).join('');
-        return '<li class="est-roster-card"><header class="est-roster-card-head">' +
-          '<span class="est-roster-shirt" aria-hidden="true">' + esc(player.number) + '</span>' +
-          '<div><b>' + esc(player.name) + '</b><small>#' + esc(player.number) + ' · ' + esc(player.position) + ' · valor ' + esc(player.value) + ' M</small></div></header>' +
-          '<ul class="est-roster-skills" aria-label="Habilidades">' + skills + '</ul>' +
-          '<div class="est-roster-stats" aria-label="Estadísticas de temporada">' + stats + '</div>' +
-          '<small class="est-roster-id">ID ' + esc(player.id) + '</small></li>';
-      }).join('');
-      list.dataset.state = 'ready';
-    });
   }
   // La zona conserva el formulario montado: cambiar de vista o cerrar no borra el borrador.
   var hubTrigger = null;
@@ -4321,6 +4260,35 @@
       renderClubProfile(res.club, box);
     });
   }
+  // Habilidades y estadísticas de un jugador como bloques visuales. Las barras
+  // van en pseudo-elementos con `--v`, así el texto leído sigue siendo
+  // «Ritmo 80» y el dato nunca depende del ancho ni del color de la barra.
+  function rosterSkillsMarkup(player) {
+    var a = player.attributes || {};
+    return [['Ritmo', a.pac], ['Tiro', a.sho], ['Pase', a.pas], ['Defensa', a.def], ['Portería', a.gk], ['Agresividad', a.agr]]
+      .map(function (pair) {
+        var v = Math.max(0, Math.min(100, Number(pair[1]) || 0));
+        return '<li style="--v:' + v + '"><span class="est-roster-skill-label">' + esc(pair[0]) + '</span> <b>' + esc(pair[1]) + '</b></li> ';
+      }).join('');
+  }
+  function rosterStatsMarkup(player) {
+    var st = player.stats || {};
+    return [['PJ', st.appearances], ['Goles', st.goals], ['Asist.', st.assists], ['Min.', st.minutes], ['Amar.', st.yellowCards], ['Rojas', st.redCards]]
+      .map(function (pair) {
+        return '<div><span>' + esc(pair[0]) + '</span> <b>' + esc(pair[1]) + '</b></div> ';
+      }).join('');
+  }
+  function rosterCardsMarkup(players) {
+    return '<ul class="est-roster-list" aria-label="Plantilla, habilidades y estadísticas">' + players.map(function (player) {
+      return '<li class="est-roster-card"><header class="est-roster-card-head">' +
+        '<span class="est-roster-shirt" aria-hidden="true">' + esc(player.number) + '</span>' +
+        '<div><b>' + esc(player.name) + '</b><small>#' + esc(player.number) + ' · ' + esc(player.position) + ' · valor ' + esc(player.value) + ' M</small></div></header>' +
+        '<ul class="est-roster-skills" aria-label="Habilidades">' + rosterSkillsMarkup(player) + '</ul>' +
+        '<div class="est-roster-stats" aria-label="Estadísticas de temporada">' + rosterStatsMarkup(player) + '</div>' +
+        '<small class="est-roster-id">ID ' + esc(player.id) + '</small></li>';
+    }).join('') + '</ul>';
+  }
+
   function renderClubProfile(club, box) {
     var roster = club.roster || {}, players = roster.players || [], record = club.record || {}, manager = club.manager || {};
     var lineups = new Map((club.lineup || []).map(function (p) { return [p.id, p]; }));
@@ -4367,6 +4335,7 @@
         + starters.map(function (p) { return '<li><b>#' + esc(p.number) + '</b> ' + esc(p.name) + ' <span>' + esc(p.role || '') + '</span></li>'; }).join('')
         + '</ol>' : '')
       + '<p>Once calculado con la formación vigente del DT, el mismo que usa el motor en el próximo partido.' + esc(partial) + '</p>'
+      + rosterCardsMarkup(players)
       + '<details><summary>Ver plantilla y estadísticas</summary><div class="est-club-table-wrap"><table class="est-club-table"><thead><tr><th scope="col">Jugador</th><th scope="col">Puesto / rol</th><th scope="col">Estado</th><th scope="col">RIT</th><th scope="col">TIR</th><th scope="col">PAS</th><th scope="col">DEF</th><th scope="col">POR</th><th scope="col">AGR</th><th scope="col">PJ</th><th scope="col">G</th><th scope="col">A</th></tr></thead><tbody>'
       + players.map(function (p) { var a = p.attributes || {}, st = p.stats || {}, slot = lineups.get(p.id) || {}; return '<tr><td>#' + esc(p.number) + ' ' + esc(p.name) + '</td><td>' + esc(p.position) + ' / ' + esc(slot.role || '—') + '</td><td>' + (slot.initialStatus === 'active' ? 'Inicial' : 'Banquillo') + '</td><td>' + esc(a.pac) + '</td><td>' + esc(a.sho) + '</td><td>' + esc(a.pas) + '</td><td>' + esc(a.def) + '</td><td>' + esc(a.gk) + '</td><td>' + esc(a.agr) + '</td><td>' + esc(st.appearances) + '</td><td>' + esc(st.goals) + '</td><td>' + esc(st.assists) + '</td></tr>'; }).join('')
       + '</tbody></table></div><p>RIT ritmo · TIR tiro · PAS pase · DEF defensa · POR portería · AGR agresividad · PJ partidos · G goles · A asistencias. Estadísticas de partidos regulares asentados.</p></details></section>'
@@ -4374,6 +4343,81 @@
       + (transfers.length ? transfers.map(function (move) { return '<li>' + esc(move.playerName) + ' · ' + esc(teamName(move.fromId)) + ' → ' + esc(teamName(move.toId)) + ' · ' + (move.status === 'announced' ? 'Anunciado para ' : 'En vigor desde ') + esc(move.effectiveSeason) + ' · Valor estimado ' + esc(transferValueLabel(move.playerValue)) + '</li>'; }).join('') : '<li>No hay movimientos anunciados o verificados en las temporadas conservadas.</li>')
       + '</ul><p>Los acuerdos anunciados solo se aplican en la siguiente temporada; no son compras con tus fichas.</p></section>';
   }
+  // ===== Ficha de club en ventana flotante =====
+  // Sustituye al panel «Plantillas y estadísticas» de la columna: la plantilla
+  // ya viajaba dentro de `football:club_profile_get`, así que mantener una
+  // segunda consulta (`football:roster_get`) solo servía para pedir lo mismo dos
+  // veces. Ahora una pulsación en la tabla abre la ficha completa y se elimina
+  // esa petición de la visita.
+  var clubModalTrigger = null;
+  function clubModalOpen() { var m = $('est-club-modal'); return Boolean(m && !m.hidden); }
+  function openClubModal(clubId, trigger) {
+    var modal = $('est-club-modal');
+    if (!modal || !clubId) return;
+    if (modal.hidden) clubModalTrigger = trigger || document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('est-club-modal-open');
+    $('est-club-modal-title').textContent = teamFull(clubId);
+    $('est-club-modal-close').focus();
+    loadClubModal(clubId, false);
+  }
+  function closeClubModal() {
+    var modal = $('est-club-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.classList.remove('est-club-modal-open');
+    if (clubModalTrigger && clubModalTrigger.isConnected) clubModalTrigger.focus();
+    clubModalTrigger = null;
+  }
+  // Sigue el mismo patrón de secuencia que el dossier de afición: la respuesta
+  // vieja se descarta si llegó después de otra petición o si el modal cambió de
+  // club mientras tanto. Aquí el club pedido va en la propia función, no en un
+  // `<select>`, para que las dos vistas puedan convivir.
+  var clubModalRequest = 0, clubModalShownId = null;
+  function loadClubModal(clubId, force) {
+    var body = $('est-club-modal-body'), status = $('est-club-modal-status');
+    if (!body || !status || !clubId) return;
+    if (!force && clubModalShownId === clubId && body.innerHTML) return;
+    var seq = ++clubModalRequest;
+    clubModalShownId = clubId;
+    body.innerHTML = '';
+    if (!S.socket || !S.socket.connected) {
+      status.textContent = 'Conéctate al Estadio para consultar la ficha del club.';
+      return;
+    }
+    status.textContent = 'Cargando la ficha del club…';
+    S.socket.emit('football:club_profile_get', { clubId: clubId }, function (res) {
+      if (seq !== clubModalRequest || !clubModalOpen()) return;
+      if (!res || !res.ok || !res.club || res.club.clubId !== clubId) {
+        status.textContent = 'No se pudo cargar la ficha. Pulsa Actualizar para reintentar.';
+        return;
+      }
+      status.textContent = 'Temporada ' + res.club.seasonMonth + ' · Consulta informativa';
+      renderClubProfile(res.club, body);
+    });
+  }
+  function trapClubModalFocus(event) {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeClubModal(); return; }
+    if (event.key !== 'Tab') return;
+    var modal = $('est-club-modal');
+    var nodes = Array.prototype.filter.call(
+      modal.querySelectorAll('button:not([disabled]), summary, a[href], [tabindex]:not([tabindex="-1"])'),
+      function (node) { return !node.closest('[hidden]'); });
+    if (!nodes.length) { event.preventDefault(); modal.focus(); return; }
+    var first = nodes[0], last = nodes[nodes.length - 1], active = document.activeElement;
+    if (nodes.indexOf(active) < 0) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+    else if (event.shiftKey && active === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+  }
+  function bindClubModal() {
+    var modal = $('est-club-modal');
+    if (!modal) return;
+    $('est-club-modal-close').addEventListener('click', closeClubModal);
+    modal.addEventListener('keydown', trapClubModalFocus);
+    // Clic en el fondo (fuera de la tarjeta) cierra, como el resto de diálogos.
+    modal.addEventListener('click', function (event) { if (event.target === modal) closeClubModal(); });
+  }
+
   function populateFanClubs(selected) {
     var select = $('est-fan-club');
     select.innerHTML = '<option value="">Elige un club…</option>' + Object.keys(S.teams).sort(function (a,b) { return teamName(a).localeCompare(teamName(b), 'es-MX'); }).map(function (id) {
@@ -4632,11 +4676,19 @@
   // de la del navegador: un aficionado en otra zona debe ver la misma hora.
   var CASINO_TIME_ZONE = 'America/Mexico_City';
   function kickoffTime(ms) { if (!ms) return ''; try { return new Date(ms).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: CASINO_TIME_ZONE }); } catch (e) { return ''; } }
+  // Cada fila es la entrada a la ficha del club: se pulsa, se toca o se llega
+  // con Tab + Enter/Espacio. La fila entera es el control (role="button"), así
+  // que no hace falta un botón dentro de la celda que coma ancho de columna.
   function renderStandings() {
     var tb = el['est-standings'].querySelector('tbody'); tb.innerHTML = '';
     (S.standings || []).slice(0, 16).forEach(function (row, i) {
       var tr = document.createElement('tr');
       var id = row.teamId || row.id;
+      tr.className = 'est-standings-row';
+      tr.setAttribute('role', 'button');
+      tr.setAttribute('tabindex', '0');
+      tr.setAttribute('data-club-id', id);
+      tr.setAttribute('aria-label', 'Ver la ficha de ' + teamFull(id));
       tr.innerHTML = '<td class="' + (i === 0 ? 'pos-1' : '') + '">' + (i + 1) + '</td>' +
         '<td>' + clubCrestMarkup(id, 'est-standing-crest') + esc(teamName(id)) + '</td>' +
         '<td>' + (row.played != null ? row.played : (row.pj != null ? row.pj : '')) + '</td>' +
@@ -7973,9 +8025,32 @@
 
   // ===== UI: enlaces, atajos, TOS =====
   function bindUI() {
-    el['est-roster-panel'].addEventListener('toggle', function () { if (this.open) { updateRosterClubs(); refreshRoster(); } });
-    el['est-roster-club'].addEventListener('change', refreshRoster);
-    el['est-roster-refresh'].addEventListener('click', refreshRoster);
+    bindClubModal();
+    // Una sola escucha para las 16 filas. En táctil se usa `pointerup` y se
+    // ignora el `click` sintético que le sigue, para que el toque no abra dos
+    // veces la ficha (la segunda apertura reiniciaría el foco y la petición).
+    if (el['est-standings']) {
+      var lastPointerRow = null;
+      el['est-standings'].addEventListener('pointerup', function (event) {
+        var row = event.target.closest('[data-club-id]');
+        if (!row || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        lastPointerRow = row;
+        openClubModal(row.getAttribute('data-club-id'), row);
+      });
+      el['est-standings'].addEventListener('click', function (event) {
+        var row = event.target.closest('[data-club-id]');
+        if (!row) return;
+        if (row === lastPointerRow) { lastPointerRow = null; return; }
+        openClubModal(row.getAttribute('data-club-id'), row);
+      });
+      el['est-standings'].addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        var row = event.target.closest('[data-club-id]');
+        if (!row) return;
+        event.preventDefault();
+        openClubModal(row.getAttribute('data-club-id'), row);
+      });
+    }
     if ($('est-highlights-audio')) $('est-highlights-audio').addEventListener('click', function () {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { toast('La narración no está disponible en este navegador.', 'info'); return; }
       var voices=window.speechSynthesis.getVoices(), voice=voices.find(function (v) { return /^es[-_]mx$/i.test(v.lang || ''); });

@@ -87,6 +87,13 @@
 .est-standings tbody tr:hover { background: rgba(255,255,255,.03); }
 .est-standings .pts { color: var(--gold-2); font-weight: 800; }
 .est-standings .pos-1 { color: var(--mint); font-weight: 800; }
+/* Cada fila abre la ficha del club: se marca como control y se ve al pasar. */
+.est-standings-row { cursor: pointer; }
+.est-standings-row:hover td, .est-standings-row:focus-visible td { background: rgba(141,226,191,.08); }
+.est-standings-row:focus-visible { outline: 2px solid var(--mint, #8de2bf); outline-offset: -2px; }
+.est-standings-row td:nth-child(2) { text-decoration-color: transparent; text-decoration-line: underline; text-underline-offset: 2px; }
+.est-standings-row:hover td:nth-child(2), .est-standings-row:focus-visible td:nth-child(2) { text-decoration-color: rgba(141,226,191,.6); }
+.est-standings-hint { margin: 8px 2px 0; color: var(--muted-2, #9fb3a4); font-size: 10px; line-height: 1.4; }
 /* Nota de la tabla: explica por qué dos clubes pueden tener menos partidos
    jugados (un cruce vencido que se está liquidando o quedó pospuesto). */
 .est-standings-note { margin: 6px 2px 0; font-size: 10px; line-height: 1.35; color: var(--muted-2); }
@@ -1699,6 +1706,26 @@ body.est-ledger-open { overflow: hidden; }
 .est-help-list kbd { padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--mint); font-family: monospace; font-weight: 700; margin-right: 6px; }
 .est-toast { position: fixed; bottom: 20px; right: 20px; z-index: 70; padding: 9px 15px; border-radius: 8px; border: 1px solid var(--mint); background: rgba(6,18,15,.94); color: var(--mint); font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
 .est-toast[hidden] { display: none !important; }
+/* Ficha de club en ventana flotante. Ocupa casi todo el alto disponible porque
+   lleva la plantilla completa; en móvil es una hoja a pantalla completa. */
+.est-club-modal { z-index: 68; align-items: flex-start; padding: clamp(10px, 3vh, 32px) 16px; overflow-y: auto; }
+.est-club-modal-card { width: min(980px, 100%); margin: auto; padding: clamp(16px, 2.4vw, 28px); border: 1px solid #826d45; border-radius: 16px; background:
+  radial-gradient(ellipse at 88% 0%, rgba(48,112,87,.18), transparent 46%),
+  linear-gradient(150deg, #0e2119, #081210 62%); box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+.est-club-modal-head { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 18px; padding-bottom: 16px; border-bottom: 1px solid rgba(205,232,219,.14); }
+.est-club-modal-head h2 { margin: 7px 0 0; color: #f3faf6; font: 800 clamp(21px, 2.6vw, 30px)/1.15 var(--display); }
+.est-club-modal-status { margin: 12px 0 0; color: #9fb3a4; font-size: 11.5px; }
+.est-club-modal-body { margin-top: 14px; }
+.est-club-modal-body .est-club-dossier { margin-top: 0; padding: 0; border: 0; background: none; }
+.est-club-modal-body .est-club-dossier-head { display: none; }
+body.est-club-modal-open { overflow: hidden; }
+@media (max-width: 700px) {
+  .est-club-modal { padding: 0; align-items: stretch; }
+  .est-club-modal-card { width: 100%; min-height: 100%; border: 0; border-radius: 0; }
+  .est-club-modal-head { position: sticky; top: 0; z-index: 1; padding: 14px 0 12px; background: linear-gradient(#0e2119 78%, transparent); }
+  .est-roster-list { grid-template-columns: minmax(0, 1fr); }
+}
+
 
 /* --- Responsive & Viewports --- */
 @media (max-width: 1200px) {
@@ -2671,57 +2698,29 @@ body.est-hub-open { overflow:hidden; }
   .est-commentary-voice-picker select { max-width: none; flex: 1; }
 }
 
-/* Plantilla oficial: compacta en escritorio y legible en la columna móvil.
-   El panel vive en una columna de 270-320 px, así que 18 fichas apiladas
-   empujaban el resto del estadio hacia abajo. La lista se queda con scroll
-   propio a partir de escritorio (con la fila completa a la vista) y se abre
-   entera en móvil, donde no hay problema de columna estrecha. */
-.est-roster-panel summary { cursor: pointer; }
-/* La cabecera es flex (como el resto de títulos de panel), así que el triángulo
-   nativo desaparece: se dibuja uno propio que gira al abrir. */
-.est-roster-panel summary { list-style: none; }
-.est-roster-panel summary::-webkit-details-marker { display: none; }
-.est-roster-panel summary::after { content: '▾'; flex: none; color: #8de2bf; font-size: 11px; transition: transform .15s; }
-.est-roster-panel[open] summary::after { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .est-roster-panel summary::after { transition: none; } }
-.est-roster-hint { margin-left: auto; color: #8fa79b; font-family: var(--sans); font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: none; }
-.est-roster-panel[open] .est-roster-hint { display: none; }
-.est-roster-body { display: flex; flex-direction: column; gap: 8px; }
-.est-roster-lead { margin: 0; font-size: .74rem; line-height: 1.5; }
-.est-roster-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.est-roster-toolbar label { flex: none; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.est-roster-toolbar select { flex: 1 1 120px; min-width: 0; margin: 0; }
-.est-roster-toolbar button { flex: none; }
-.est-roster-status { margin: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(131,198,163,.16); background: rgba(18,35,28,.6); font-size: .7rem; line-height: 1.45; }
-.est-roster-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+/* Plantillas y estadísticas: ahora viven en la ficha de club en ventana
+   flotante. Las dos columnas dejan respirar 18 fichas con barras y estadísticas,
+   algo imposible en la columna de 270 px donde estaban antes. */
+.est-roster-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
 .est-roster-list:empty { display: none; }
-.est-roster-card { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.02); }
+.est-roster-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.02); }
 .est-roster-card-head { display: flex; align-items: center; gap: 8px; }
 .est-roster-shirt { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 7px; background: rgba(141,226,191,.12); color: #8de2bf; font: 800 12px/1 var(--display); font-variant-numeric: tabular-nums; }
 .est-roster-card-head div { min-width: 0; }
-.est-roster-card-head b { display: block; color: #eef4e6; font-size: .76rem; line-height: 1.25; overflow-wrap: anywhere; }
-.est-roster-card-head small { display: block; margin-top: 2px; color: #8fa79b; font-size: .63rem; }
-/* Habilidades: rejilla de tres líneas con barra. La barra es decorativa y el
-   número va siempre al lado, así que el dato no depende del color ni del ancho. */
+.est-roster-card-head b { display: block; color: #eef4e6; font-size: .78rem; line-height: 1.25; overflow-wrap: anywhere; }
+.est-roster-card-head small { display: block; margin-top: 2px; color: #8fa79b; font-size: .64rem; }
 .est-roster-skills { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 12px; }
-.est-roster-skills li { position: relative; display: flex; align-items: baseline; gap: 4px; padding: 0 0 6px; font-size: .63rem; color: #a9beb2; }
+.est-roster-skills li { position: relative; display: flex; align-items: baseline; gap: 4px; padding: 0 0 6px; font-size: .64rem; color: #a9beb2; }
 .est-roster-skill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.est-roster-skills b { margin-left: auto; color: #e8efdf; font-size: .63rem; font-variant-numeric: tabular-nums; }
-/* Barra bajo cada habilidad: --v (0-100) fija el relleno. */
+.est-roster-skills b { margin-left: auto; color: #e8efdf; font-size: .64rem; font-variant-numeric: tabular-nums; }
 .est-roster-skills li::before, .est-roster-skills li::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 99px; }
 .est-roster-skills li::before { right: 0; background: rgba(255,255,255,.08); }
 .est-roster-skills li::after { width: calc(var(--v, 0) * 1%); background: linear-gradient(90deg,#3f8f70,#8de2bf); }
 .est-roster-stats { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.06); }
 .est-roster-stats div { flex: 1 1 auto; text-align: center; }
-.est-roster-stats span { display: block; color: #8fa79b; font-size: .55rem; letter-spacing: .04em; }
+.est-roster-stats span { display: block; color: #8fa79b; font-size: .56rem; letter-spacing: .04em; }
 .est-roster-stats b { display: block; color: #e8efdf; font-size: .7rem; font-variant-numeric: tabular-nums; }
-.est-roster-id { display: block; margin-top: 6px; color: #6f8579; font-size: .55rem; letter-spacing: .04em; overflow-wrap: anywhere; }
-/* Escritorio: la lista scrollea dentro del panel en vez de estirar la columna. */
-@media (min-width: 961px) {
-  .est-roster-list { max-height: min(62vh, 520px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 2px; }
-  .est-roster-list:focus-visible { outline: 2px solid var(--mint, #8de2bf); outline-offset: 2px; }
-}
-@media (max-width: 360px) { .est-roster-skills { grid-template-columns: minmax(0,1fr); } }
+.est-roster-id { display: block; margin-top: 6px; color: #6f8579; font-size: .56rem; letter-spacing: .04em; overflow-wrap: anywhere; }
 
 /* Dossier editorial de afición: identidad del club + datos del campeonato. */
 .est-club-dossier { margin-top:26px; padding:20px; border:1px solid rgba(206,190,137,.25); border-radius:16px; background:#0c1e18; }
