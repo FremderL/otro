@@ -119,26 +119,14 @@
       <section class="est-panel" id="est-standings-panel">
         <h2 class="est-panel-title">Posiciones</h2>
         <div class="est-table-wrap">
-          <table id="est-standings" class="est-standings" aria-label="Tabla de posiciones">
+          <table id="est-standings" class="est-standings" aria-label="Tabla de posiciones. Cada fila abre la ficha del club.">
             <thead><tr><th>#</th><th>Club</th><th>PJ</th><th>DG</th><th>Pts</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
         <p class="est-standings-note" id="est-standings-note" role="status" aria-live="polite" hidden></p>
       </section>
-      <details class="est-panel est-roster-panel" id="est-roster-panel">
-        <summary class="est-panel-title">Plantillas y estadísticas<span class="est-roster-hint" aria-hidden="true">Habilidades y temporada</span></summary>
-        <div class="est-roster-body">
-          <p class="est-roster-lead">Consulta los 18 jugadores de cada club. Las habilidades son atributos del jugador; los números de temporada proceden de partidos asentados.</p>
-          <div class="est-roster-toolbar">
-            <label for="est-roster-club">Club</label>
-            <select id="est-roster-club" aria-label="Elegir club para ver su plantilla"></select>
-            <button id="est-roster-refresh" class="btn btn-ghost btn-small" type="button">Actualizar</button>
-          </div>
-          <p id="est-roster-status" class="est-roster-status" role="status" aria-live="polite">Abre la plantilla para consultar los datos.</p>
-          <ul id="est-roster-list" class="est-roster-list" tabindex="0" aria-label="Jugadores y estadísticas"></ul>
-        </div>
-      </details>
+      <p class="est-standings-hint">Toca un club de la tabla para ver su ficha técnica: DT, once, plantilla y estadísticas.</p>
     </aside>
 
     <!-- Columna central: previa + cancha + marcador + relato -->
@@ -935,6 +923,23 @@
           </section>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Ficha técnica del club: se abre desde cualquier fila de la tabla de
+       posiciones. Reutiliza la respuesta de `football:club_profile_get`, que ya
+       trae DT, once, plantilla, estadísticas y mercado en una sola petición. -->
+  <div id="est-club-modal" class="est-modal est-club-modal" hidden role="dialog" aria-modal="true" aria-labelledby="est-club-modal-title" tabindex="-1">
+    <div class="est-club-modal-card">
+      <header class="est-club-modal-head">
+        <div>
+          <p class="est-hub-eyebrow">ESTADIO MONTECRISTO / FICHA DE CLUB</p>
+          <h2 id="est-club-modal-title">Ficha del club</h2>
+        </div>
+        <button id="est-club-modal-close" class="est-hub-close" type="button" aria-label="Cerrar la ficha del club">✕ <span>Cerrar</span></button>
+      </header>
+      <p id="est-club-modal-status" class="est-club-modal-status" role="status" aria-live="polite">Cargando la ficha…</p>
+      <div id="est-club-modal-body" class="est-club-modal-body"></div>
     </div>
   </div>
 

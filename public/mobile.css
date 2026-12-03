@@ -2702,10 +2702,6 @@ body, .chat-list, .est-match-list, .lobby-chat-messages {
     display: none !important;
   }
 
-  .est-roster-panel {
-    display: none !important;
-  }
-
   .est-hub-launch {
     display: none !important;
   }
@@ -3224,18 +3220,6 @@ body, .chat-list, .est-match-list, .lobby-chat-messages {
     min-height: var(--m-touch) !important;
     width: 100%;
     font-size: var(--m-fs-body) !important;
-  }
-
-  /* Roster panel */
-  .est-roster-panel {
-    padding: var(--m-pad) !important;
-  }
-
-  .est-roster-panel select {
-    width: 100%;
-    min-height: var(--m-touch) !important;
-    font-size: 14px !important;
-    margin: 8px 0 !important;
   }
 
   .est-roster-list {
